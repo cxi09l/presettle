@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 
 import { ReviewApi } from '../api/review-api';
@@ -112,6 +112,37 @@ describe('History', () => {
     expect(text()).toContain('Page 2 of 3');
     expect(pager().previous.disabled).toBe(false);
     expect(pager().next.disabled).toBe(false);
+  });
+
+  it('asks for the search and the page the URL carries', async () => {
+    const list = vi.fn().mockReturnValue(of(pageOf(45, 1)));
+    // A route for /history, so the URL the analyst reloads is a real one; the component is created below.
+    TestBed.configureTestingModule({
+      providers: [provideRouter([{ path: 'history', children: [] }]), { provide: ReviewApi, useValue: { list } }],
+    });
+    await TestBed.inject(Router).navigateByUrl('/history?q=E2E-1&status=APPROVED&page=1');
+    const fixture = TestBed.createComponent(History);
+    fixture.detectChanges();
+
+    expect(list).toHaveBeenCalledWith({ q: 'E2E-1', status: 'APPROVED', page: 1, size: 20 });
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Page 2 of 3');
+  });
+
+  it('keeps the search and the page in the URL, and leaves an empty one out', async () => {
+    const list = vi.fn().mockReturnValue(of(pageOf(45)));
+    const { fixture, search } = render(list);
+    const router = TestBed.inject(Router);
+
+    search('E2E-1', 'APPROVED');
+    await fixture.whenStable();
+    expect(router.url).toContain('q=E2E-1');
+    expect(router.url).toContain('status=APPROVED');
+
+    search('', '');
+    await fixture.whenStable();
+    expect(router.url).not.toContain('q=');
+    expect(router.url).not.toContain('status=');
+    expect(router.url).not.toContain('page=');
   });
 
   it('says so when the history cannot be loaded', () => {
