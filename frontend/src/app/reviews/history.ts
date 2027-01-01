@@ -1,5 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
 
 import { ReviewApi } from '../api/review-api';
 import { ReviewStatus, ReviewSummary } from '../api/review.models';
@@ -38,6 +39,8 @@ import { ReviewTable } from './review-table';
 export class History {
   private static readonly SIZE = 20;
   private readonly api = inject(ReviewApi);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
 
   protected readonly items = signal<ReviewSummary[]>([]);
   protected readonly total = signal(0);
@@ -50,10 +53,28 @@ export class History {
   });
 
   constructor() {
-    this.search(0);
+    // The search and the page live in the URL, so a reload or a shared link lands on the same view.
+    const query = this.route.snapshot.queryParamMap;
+    const status = query.get('status');
+    this.filters.setValue({
+      q: query.get('q') ?? '',
+      status: status === 'PENDING' || status === 'APPROVED' || status === 'REJECTED' ? status : '',
+    });
+    const page = Number(query.get('page') ?? 0);
+    this.load(Number.isInteger(page) && page > 0 ? page : 0);
   }
 
   search(page: number): void {
+    const { q, status } = this.filters.getRawValue();
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { q: q.trim() || null, status: status || null, page: page > 0 ? page : null },
+      replaceUrl: true,
+    });
+    this.load(page);
+  }
+
+  private load(page: number): void {
     const { q, status } = this.filters.getRawValue();
     this.api.list({ q, status: status || undefined, page, size: History.SIZE }).subscribe({
       next: (result) => {
